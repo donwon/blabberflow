@@ -23,7 +23,7 @@ macOS 13+ · Apple Silicon and Intel · Experimental v0.3.1
 
 No Xcode or Terminal is needed for the Mac download above.
 
-**Windows preview:** [Download the portable Windows ZIP](https://github.com/donwon/blabberflow/releases/tag/windows-v0.1.0) · [Windows setup and testing](windows/README.md). This is an unsigned preview; it uses Windows desktop speech rather than Apple Speech, and its features differ from the Mac app.
+**Windows preview:** [Download the portable Windows ZIP](https://github.com/donwon/blabberflow/releases/tag/windows-v0.1.0) · [Windows setup and testing](windows/README.md). This is an unsigned preview; it uses Windows desktop speech rather than Apple Speech, and its features differ from the Mac app. Live microphone dictation has not yet been verified on a Windows PC.
 
 Independent software. Not affiliated with Wispr Flow. Despite earlier internal names, transcription uses **Apple Speech**, not OpenAI Whisper.
 

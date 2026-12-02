@@ -2,6 +2,8 @@
 
 Experimental Windows 10/11 desktop preview for x64. No account or API key is required. It uses the Windows desktop speech recognizer. It does not save your audio or transcript, and it does not send either to a Blabberflow service.
 
+**Testing status:** The build, UI, text insertion and WAV transcription passed on a Windows runner. Live microphone dictation has not yet been verified on a Windows PC.
+
 ## Start here
 
 1. Extract the ZIP to a local folder and open **Blabberflow.exe**. This preview is unsigned. Review the source and published SHA-256 before deciding whether you trust the download. Do not turn off Windows security protections.

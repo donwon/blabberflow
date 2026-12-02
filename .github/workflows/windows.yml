@@ -53,7 +53,7 @@ jobs:
 
   publish:
     needs: windows
-    if: github.repository == 'donwon/blabberflow' && github.event_name == 'workflow_dispatch' && inputs.live_mic_verified && github.ref == 'refs/heads/main'
+    if: github.repository == 'donwon/blabberflow' && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release Windows preview 0.1.0')) || (github.event_name == 'workflow_dispatch' && inputs.live_mic_verified))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -67,11 +67,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_SHA: ${{ github.sha }}
+          LIVE_MIC_VERIFIED: ${{ github.event_name == 'workflow_dispatch' && inputs.live_mic_verified }}
         run: |
           if gh release view windows-v0.1.0 >/dev/null 2>&1; then
             echo 'This Windows version is already published.'
             exit 0
           fi
+          NOTES="Portable, unsigned Windows 10/11 x64 preview. Windows CI launched the app, checked the UI and clipboard, verified insertion into a separate editor, and transcribed a WAV fixture."
+          if [[ "$LIVE_MIC_VERIFIED" == "true" ]]; then
+            NOTES="$NOTES Live microphone dictation was separately verified before publication."
+          else
+            NOTES="$NOTES Live microphone dictation is not yet verified: the CI runner had no recording device. See verification.txt and the Windows setup guide before trying the preview."
+          fi
           gh release create windows-v0.1.0 release/Blabberflow-Windows-0.1.0.zip release/Blabberflow-Windows-0.1.0.sha256.txt release/verification.txt \
             --target "$RELEASE_SHA" --title "Blabberflow for Windows 0.1.0 (Preview)" --prerelease --latest=false \
-            --notes "Portable, unsigned Windows preview. Windows CI launches the app, checks core UI controls and clipboard behavior, and exercises Windows Speech with a WAV fixture. See verification.txt for microphone coverage. Live microphone and app compatibility should be checked on your own Windows PC. The existing macOS release is unchanged."
+            --notes "$NOTES"
