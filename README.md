@@ -1,4 +1,4 @@
-# Blabberflow for Mac
+# Blabberflow
 
 Hold a shortcut, speak, and release to put your words into the text field you’re using.
 
@@ -21,11 +21,13 @@ macOS 13+ · Apple Silicon and Intel · Experimental v0.3.1
 
 [Step-by-step setup and troubleshooting](docs/INSTALL.md) · [ZIP download](https://github.com/donwon/blabberflow/releases/download/v0.3.1/Blabberflow-0.3.1-universal.zip) · [Release notes and checksums](https://github.com/donwon/blabberflow/releases/tag/v0.3.1)
 
-**Windows is not supported yet.** No Xcode or Terminal is needed for the download above.
+No Xcode or Terminal is needed for the Mac download above.
+
+**Windows preview:** [Download the portable Windows ZIP](https://github.com/donwon/blabberflow/releases/tag/windows-v0.1.0) · [Windows setup and testing](windows/README.md). This is an unsigned preview; it uses Windows desktop speech rather than Apple Speech, and its features differ from the Mac app. Live microphone dictation has not yet been verified on a Windows PC.
 
 Independent software. Not affiliated with Wispr Flow. Despite earlier internal names, transcription uses **Apple Speech**, not OpenAI Whisper.
 
-## Build from source (optional)
+## Build for Mac from source (optional)
 
 Requires macOS 13 or later, Xcode Command Line Tools, and Swift 5.8 or later. No external package dependencies.
 

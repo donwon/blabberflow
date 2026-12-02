@@ -1,0 +1,84 @@
+name: Windows build and verification
+
+on:
+  pull_request:
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  push:
+    branches: [main]
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+    inputs:
+      live_mic_verified:
+        description: Live microphone and Notepad paste verified on Windows
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test the portable app
+        shell: pwsh
+        run: |
+          $exe = & ./windows/build.ps1
+          $dir = Split-Path $exe
+          $report = Join-Path $dir 'verification.txt'
+          $p = Start-Process -FilePath $exe -ArgumentList ('--verify "' + $report + '"') -PassThru
+          if (!$p.WaitForExit(90000)) { $p.Kill(); throw 'Windows verification timed out.' }
+          if (Test-Path $report) { Get-Content $report }
+          if ($p.ExitCode -ne 0 -or !(Test-Path $report)) { throw "Windows verification failed: $($p.ExitCode)" }
+          Copy-Item windows/README.md (Join-Path $dir 'README.txt')
+          Copy-Item LICENSE (Join-Path $dir 'LICENSE.txt')
+          Compress-Archive -Path @($exe, (Join-Path $dir 'README.txt'), (Join-Path $dir 'LICENSE.txt')) -DestinationPath (Join-Path $dir 'Blabberflow-Windows-0.1.0.zip')
+          $zip = Join-Path $dir 'Blabberflow-Windows-0.1.0.zip'
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path $dir 'Blabberflow-Windows-0.1.0.sha256.txt'), ("$hash  Blabberflow-Windows-0.1.0.zip" + [char]10), [Text.Encoding]::ASCII)
+          Expand-Archive $zip -DestinationPath (Join-Path $dir 'release-smoke')
+          if (!(Test-Path (Join-Path $dir 'release-smoke/Blabberflow.exe'))) { throw 'Portable executable is missing.' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blabberflow-windows
+          path: |
+            windows/build/verification.txt
+            windows/build/verification.png
+            windows/build/Blabberflow-Windows-0.1.0.zip
+            windows/build/Blabberflow-Windows-0.1.0.sha256.txt
+          if-no-files-found: warn
+
+  publish:
+    needs: windows
+    if: github.repository == 'donwon/blabberflow' && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release Windows preview 0.1.0')) || (github.event_name == 'workflow_dispatch' && inputs.live_mic_verified))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: blabberflow-windows
+          path: release
+      - name: Publish Windows preview (leaves Mac release as latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_SHA: ${{ github.sha }}
+          LIVE_MIC_VERIFIED: ${{ github.event_name == 'workflow_dispatch' && inputs.live_mic_verified }}
+        run: |
+          if gh release view windows-v0.1.0 >/dev/null 2>&1; then
+            echo 'This Windows version is already published.'
+            exit 0
+          fi
+          NOTES="Portable, unsigned Windows 10/11 x64 preview. Windows CI launched the app, checked the UI and clipboard, verified insertion into a separate editor, and transcribed a WAV fixture."
+          if [[ "$LIVE_MIC_VERIFIED" == "true" ]]; then
+            NOTES="$NOTES Live microphone dictation was separately verified before publication."
+          else
+            NOTES="$NOTES Live microphone dictation is not yet verified: the CI runner had no recording device. See verification.txt and the Windows setup guide before trying the preview."
+          fi
+          gh release create windows-v0.1.0 release/Blabberflow-Windows-0.1.0.zip release/Blabberflow-Windows-0.1.0.sha256.txt release/verification.txt \
+            --target "$RELEASE_SHA" --title "Blabberflow for Windows 0.1.0 (Preview)" --prerelease --latest=false \
+            --notes "$NOTES"

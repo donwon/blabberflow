@@ -17,3 +17,5 @@ docs/*.png
 *.mp4
 *.wav
 *.m4a
+
+/windows/build/
