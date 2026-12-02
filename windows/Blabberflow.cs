@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -19,6 +20,7 @@ namespace Blabberflow {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (args.Length == 2 && args[0] == "--verify") return Verification.Run(args[1]);
+            if (args.Length == 2 && args[0] == "--paste-fixture") return Verification.RunPasteFixture(args[1]);
             using (var instance = new Mutex(true, @"Local\Blabberflow.Windows", out var first)) {
                 if (!first) return 0;
                 Application.Run(new DictationWindow(false));
@@ -185,7 +187,10 @@ namespace Blabberflow {
             if (dest.TryPaste(result.Text)) SetStatus("Paste sent. Check the destination for your text.");
         }
         void Present(string text, Destination destination) {
-            if (String.IsNullOrWhiteSpace(text)) { SetStatus("No speech recognized. Try again."); return; }
+            if (String.IsNullOrWhiteSpace(text)) {
+                SetStatus(result.TextLength > 0 ? "No speech recognized. Previous transcript kept." : "No speech recognized. Try again.");
+                return;
+            }
             result.Text = text.Trim();
             SetStatus("Transcript ready. Use Copy text if it wasn’t pasted.");
             pendingPaste = destination;
@@ -210,6 +215,7 @@ namespace Blabberflow {
             } finally { if (previous != null) Clipboard.SetDataObject(previous); else Clipboard.Clear(); }
             Present("", null);
             if (!status.Text.StartsWith("No speech")) throw new Exception("Missing no-speech feedback.");
+            Present("hello blabberflow", null);
             if (!GetChildAtPoint(new Point(24, 24)).Visible || status.Right > ClientSize.Width ||
                 result.Bottom > ClientSize.Height || copy.Bottom > copy.Parent.Height)
                 throw new Exception("Controls do not fit in the default window.");
@@ -299,6 +305,55 @@ namespace Blabberflow {
     }
 
     static class Verification {
+        const string Fixture = "Blabberflow Windows paste check";
+        internal static int RunPasteFixture(string output) {
+            using (var target = new Form { Text = "Blabberflow verification editor", TopMost = true,
+                StartPosition = FormStartPosition.CenterScreen, Size = new Size(450, 160) }) {
+                var editor = new TextBox { Dock = DockStyle.Top, AccessibleName = "Verification editor" };
+                target.Controls.Add(editor);
+                target.Shown += (s, e) => { target.Activate(); editor.Focus(); };
+                editor.TextChanged += (s, e) => File.WriteAllText(output, editor.Text);
+                Application.Run(target);
+            }
+            return 0;
+        }
+
+        static void VerifyExternalPaste(string report, StringBuilder log) {
+            string receipt = report + ".paste";
+            if (File.Exists(receipt)) File.Delete(receipt);
+            using (var target = Process.Start(new ProcessStartInfo(Application.ExecutablePath,
+                "--paste-fixture \"" + receipt + "\"") { UseShellExecute = false })) {
+                try {
+                    Destination destination = null;
+                    long until = Environment.TickCount64Compat() + 4500;
+                    while (Environment.TickCount64Compat() < until && !target.HasExited) {
+                        var foreground = Native.GetForegroundWindow();
+                        uint pid; Native.GetWindowThreadProcessId(foreground, out pid);
+                        if (pid == (uint)target.Id) {
+                            destination = Destination.Capture(IntPtr.Zero);
+                            if (destination != null) break;
+                        }
+                        Thread.Sleep(80);
+                    }
+                    if (destination == null) {
+                        log.AppendLine("NOT TESTED: external editor paste. Runner did not expose focus on the fixture.");
+                        return;
+                    }
+                    var previous = Clipboard.GetDataObject();
+                    try {
+                        if (!destination.TryPaste(Fixture)) throw new Exception("Unable to dispatch paste to the isolated editor.");
+                        until = Environment.TickCount64Compat() + 4000;
+                        while (Environment.TickCount64Compat() < until && !File.Exists(receipt)) Thread.Sleep(60);
+                        if (!File.Exists(receipt) || File.ReadAllText(receipt) != Fixture)
+                            throw new Exception("The isolated editor did not receive the exact text once.");
+                        log.AppendLine("PASS: automatic insertion reached a separate Windows editor process exactly once.");
+                    } finally { if (previous != null) Clipboard.SetDataObject(previous); else Clipboard.Clear(); }
+                } finally {
+                    if (!target.HasExited && (!target.CloseMainWindow() || !target.WaitForExit(1500))) target.Kill();
+                    if (File.Exists(receipt)) File.Delete(receipt);
+                }
+            }
+        }
         internal static int Run(string report) {
             var log = new StringBuilder();
             int exit = 0;
@@ -312,6 +367,7 @@ namespace Blabberflow {
                     }
                 }
                 log.AppendLine("PASS: launched UI, controls/layout, transcript, clipboard copy, and no-speech feedback.");
+                VerifyExternalPaste(report, log);
                 var recognizers = SpeechRecognitionEngine.InstalledRecognizers();
                 var en = recognizers.FirstOrDefault(r => r.Culture.Name == "en-US");
                 if (en == null) throw new Exception("No en-US Windows Desktop Speech recognizer found.");

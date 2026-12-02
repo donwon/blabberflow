@@ -21,6 +21,6 @@ Start-Process -FilePath $exe -ArgumentList '--verify verification.txt' -Wait -Pa
 Get-Content verification.txt
 ```
 
-The verification command drives the desktop UI, verifies clipboard copy and speech recognition with a WAV fixture, records a screenshot, and attempts to open the default microphone if Windows exposes a recording device. A successful WAV test does not prove a live microphone works.
+The verification command drives the desktop UI, verifies clipboard copy, tries insertion into a separate Windows editor, and tests speech recognition with a WAV fixture, records a screenshot, and attempts to open the default microphone if Windows exposes a recording device. A successful WAV test does not prove a live microphone works.
 
 For a live test, open Notepad and the app on a Windows PC. First check the level, Start/Finish/Cancel, and the transcript in the app. Then try the hold shortcut in Notepad and verify the words landed once. Switch focus during a second recording and verify nothing is pasted into the new field.

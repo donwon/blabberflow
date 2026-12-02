@@ -37,8 +37,8 @@ jobs:
           Compress-Archive -Path @($exe, (Join-Path $dir 'README.txt'), (Join-Path $dir 'LICENSE.txt')) -DestinationPath (Join-Path $dir 'Blabberflow-Windows-0.1.0.zip')
           $zip = Join-Path $dir 'Blabberflow-Windows-0.1.0.zip'
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  Blabberflow-Windows-0.1.0.zip" | Set-Content (Join-Path $dir 'Blabberflow-Windows-0.1.0.sha256.txt') -Encoding ascii
-          $unzipped = Expand-Archive $zip -DestinationPath (Join-Path $dir 'release-smoke') -PassThru
+          [IO.File]::WriteAllText((Join-Path $dir 'Blabberflow-Windows-0.1.0.sha256.txt'), ("$hash  Blabberflow-Windows-0.1.0.zip" + [char]10), [Text.Encoding]::ASCII)
+          Expand-Archive $zip -DestinationPath (Join-Path $dir 'release-smoke')
           if (!(Test-Path (Join-Path $dir 'release-smoke/Blabberflow.exe'))) { throw 'Portable executable is missing.' }
       - uses: actions/upload-artifact@v4
         if: always()
