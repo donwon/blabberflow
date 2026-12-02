@@ -1,0 +1,77 @@
+name: Windows build and verification
+
+on:
+  pull_request:
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  push:
+    branches: [main]
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+    inputs:
+      live_mic_verified:
+        description: Live microphone and Notepad paste verified on Windows
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test the portable app
+        shell: pwsh
+        run: |
+          $exe = & ./windows/build.ps1
+          $dir = Split-Path $exe
+          $report = Join-Path $dir 'verification.txt'
+          $p = Start-Process -FilePath $exe -ArgumentList ('--verify "' + $report + '"') -PassThru
+          if (!$p.WaitForExit(90000)) { $p.Kill(); throw 'Windows verification timed out.' }
+          if (Test-Path $report) { Get-Content $report }
+          if ($p.ExitCode -ne 0 -or !(Test-Path $report)) { throw "Windows verification failed: $($p.ExitCode)" }
+          Copy-Item windows/README.md (Join-Path $dir 'README.txt')
+          Copy-Item LICENSE (Join-Path $dir 'LICENSE.txt')
+          Compress-Archive -Path @($exe, (Join-Path $dir 'README.txt'), (Join-Path $dir 'LICENSE.txt')) -DestinationPath (Join-Path $dir 'Blabberflow-Windows-0.1.0.zip')
+          $zip = Join-Path $dir 'Blabberflow-Windows-0.1.0.zip'
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  Blabberflow-Windows-0.1.0.zip" | Set-Content (Join-Path $dir 'Blabberflow-Windows-0.1.0.sha256.txt') -Encoding ascii
+          $unzipped = Expand-Archive $zip -DestinationPath (Join-Path $dir 'release-smoke') -PassThru
+          if (!(Test-Path (Join-Path $dir 'release-smoke/Blabberflow.exe'))) { throw 'Portable executable is missing.' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blabberflow-windows
+          path: |
+            windows/build/verification.txt
+            windows/build/verification.png
+            windows/build/Blabberflow-Windows-0.1.0.zip
+            windows/build/Blabberflow-Windows-0.1.0.sha256.txt
+          if-no-files-found: warn
+
+  publish:
+    needs: windows
+    if: github.repository == 'donwon/blabberflow' && github.event_name == 'workflow_dispatch' && inputs.live_mic_verified && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: blabberflow-windows
+          path: release
+      - name: Publish Windows preview (leaves Mac release as latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          if gh release view windows-v0.1.0 >/dev/null 2>&1; then
+            echo 'This Windows version is already published.'
+            exit 0
+          fi
+          gh release create windows-v0.1.0 release/Blabberflow-Windows-0.1.0.zip release/Blabberflow-Windows-0.1.0.sha256.txt release/verification.txt \
+            --target "$RELEASE_SHA" --title "Blabberflow for Windows 0.1.0 (Preview)" --prerelease --latest=false \
+            --notes "Portable, unsigned Windows preview. Windows CI launches the app, checks core UI controls and clipboard behavior, and exercises Windows Speech with a WAV fixture. See verification.txt for microphone coverage. Live microphone and app compatibility should be checked on your own Windows PC. The existing macOS release is unchanged."
